@@ -4,7 +4,7 @@ Turn an image into editable Epic Seven profile-card shapes. All generation runs 
 
 ## Download
 
-Get the app from the [latest release](https://github.com/Newangel105/E7CardMaker/releases/latest): download **E7-Card-Studio-Windows-x64.zip** (about 1.2 GB, Windows 10 or 11, 64-bit), extract the whole folder and open **E7 Card Studio.exe**. `SHA256SUMS.txt` on the release page lists the checksums. The E7gear kit is not included: the app asks for it on first use (see Start below), and you import the finished `card.json` with [E7gear's card tool](https://github.com/E7gear/e7-profilecard/releases).
+Get the app from the [Releases page](https://github.com/Newangel105/E7CardMaker/releases): download **E7-Card-Studio-Windows-x64.zip** (about 1.2 GB, Windows 10 or 11, 64-bit), extract the whole folder and open **E7 Card Studio.exe**. `SHA256SUMS.txt` on the release page lists the checksums. The E7gear kit is not included: the app asks for it on first use (see Start below), and you import the finished `card.json` with [E7gear's card tool](https://github.com/E7gear/e7-profilecard/releases).
 
 This is a **preview**. The standard build is the tested one. The **Portrait options** (scene colour, face and hair shapes, eye colour) are experimental and off until you switch them on.
 
