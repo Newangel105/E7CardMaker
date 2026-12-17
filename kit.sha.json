@@ -1,0 +1,44 @@
+{
+ "v2026.12.17.1": {
+  "zip_size": 18606907,
+  "zip_sha256": "513d350e7b199e845c4e2fabdc64874c597596c096b3a3126dd419562e8f15a9",
+  "files": {
+   "card.py": "b20689d609d0b2c27d438163b05bfe01cf09f22359ce7145a2f411ca4b3226ba",
+   "render.py": "c1ca7ffe4472d6275107ca06fa549ae52755420f99c3d075f68458113a7dcc30",
+   "shapes/circle.png": "8f511488a3c9e801f146d375c0475f9682ebebc588cde8c0eba6b969c6026809",
+   "shapes/square.png": "5c6dc40041acee36afe1462775cec1bb4a8d73428cfe9970c1cd9d379bced029",
+   "shapes/roundedSquare.png": "e8536e5351cca9acdb680a241301bd77fa99914501303f0e563a7e400c070cfb",
+   "shapes/triangle.png": "b04c36a5cee14daf00468223d9759694e2ce6512c9837030f4125a636721824b",
+   "shapes/star.png": "78be747e537117d3eda28b5e81d42f0fb245fb2687c7c5a95065f615ce0e6b8b",
+   "shapes/heart.png": "63f112d47c4257d28482d3becc52295af5590444000cf2685a4a6b3efda9a411",
+   "shapes/cross.png": "c6a2a9bb7e8b04e94cb9437654c787848cae61c65282c1c4a7608bd3cdc3fde5",
+   "shapes/balloon.png": "d3e3ecc13c6ecb4b19704a65d38baa575cc935b051456dee4c550681b15a5e08",
+   "shapes/halfCircle.png": "136c0a626d67a7fb30ba388189150a32122c40c1ed074b20b9b4b34ad245eaa4",
+   "shapes/moonCurve.png": "16032f066424ea1188901687016a39325a8773c85f337011c6b573b36d39db35",
+   "shapes/moonEdge.png": "865323c132fd87578970130408b7e9c7dacc612838bbb65ca1c9894ac85d3c31",
+   "shapes/pill.png": "c7a129bbc28c5fd6fee17747abbc481ffa093c34c7dad38601d53dd687863d94",
+   "shapes/glow.png": "b6d7d2dfa5a21799280ea458b40d802161ef90c141057f386b185f4025ea568c"
+  }
+ },
+ "v2026.12.15.4": {
+  "zip_size": 18502020,
+  "zip_sha256": "e228f06ecd20e3f1fa6883c35369cf64d989c93274b8f95542715d15c0cd6f6d",
+  "files": {
+   "card.py": "d76feb1cc6e3f94cab83bcae5c463b1fecb2006f56ff53caea8cb1c6fa6021be",
+   "render.py": "c1ca7ffe4472d6275107ca06fa549ae52755420f99c3d075f68458113a7dcc30",
+   "shapes/circle.png": "8f511488a3c9e801f146d375c0475f9682ebebc588cde8c0eba6b969c6026809",
+   "shapes/square.png": "5c6dc40041acee36afe1462775cec1bb4a8d73428cfe9970c1cd9d379bced029",
+   "shapes/roundedSquare.png": "e8536e5351cca9acdb680a241301bd77fa99914501303f0e563a7e400c070cfb",
+   "shapes/triangle.png": "b04c36a5cee14daf00468223d9759694e2ce6512c9837030f4125a636721824b",
+   "shapes/star.png": "78be747e537117d3eda28b5e81d42f0fb245fb2687c7c5a95065f615ce0e6b8b",
+   "shapes/heart.png": "63f112d47c4257d28482d3becc52295af5590444000cf2685a4a6b3efda9a411",
+   "shapes/cross.png": "c6a2a9bb7e8b04e94cb9437654c787848cae61c65282c1c4a7608bd3cdc3fde5",
+   "shapes/balloon.png": "d3e3ecc13c6ecb4b19704a65d38baa575cc935b051456dee4c550681b15a5e08",
+   "shapes/halfCircle.png": "136c0a626d67a7fb30ba388189150a32122c40c1ed074b20b9b4b34ad245eaa4",
+   "shapes/moonCurve.png": "16032f066424ea1188901687016a39325a8773c85f337011c6b573b36d39db35",
+   "shapes/moonEdge.png": "865323c132fd87578970130408b7e9c7dacc612838bbb65ca1c9894ac85d3c31",
+   "shapes/pill.png": "c7a129bbc28c5fd6fee17747abbc481ffa093c34c7dad38601d53dd687863d94"
+  },
+  "card_py_alternate": "babd56a060d38769eb5429e33d73cd25c6394e5b2bc2e565623c250fb6a29423"
+ }
+}

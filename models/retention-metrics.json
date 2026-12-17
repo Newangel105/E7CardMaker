@@ -1,0 +1,11 @@
+{
+  "train_visible": 4485,
+  "test_visible": 800,
+  "held_out": "Psyche",
+  "train_sources": 10,
+  "accuracy": 0.85375,
+  "majority": 0.6850000023841858,
+  "retained_recall": 0.8120437956204379,
+  "extra_recall": 0.9444444444444444,
+  "objective": "Distinguish retained construction layers from inserted synthetic patches. Not a portrait likeness score."
+}
