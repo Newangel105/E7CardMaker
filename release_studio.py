@@ -3,10 +3,10 @@ import zipfile,shutil,hashlib,sys,importlib.metadata as md
 from pathlib import Path
 src=Path(__file__).parent.resolve()
 import os
-build=src/os.getenv('E7_DIST','Studio-v11')/'E7 Card Studio'
+build=src/os.getenv('E7_DIST','Studio-v12')/'E7 Card Studio'
 assert (build/'E7 Card Studio.exe').is_file()
 # Each release goes to its own folder so earlier zips are never overwritten.
-dist=src/'Releases'/os.getenv('E7_RELEASE','v11-preview');dist.mkdir(exist_ok=True,parents=True)
+dist=src/'Releases'/os.getenv('E7_RELEASE','v12');dist.mkdir(exist_ok=True,parents=True)
 license_dir=build/'licenses'
 license_dir.mkdir(exist_ok=True)
 def copy(path,p):

@@ -11,7 +11,7 @@ The GGUF contains two low-rank updates to Qwen's output projection combined at u
 | UD-IQ3_XXS shard 2 | 11,520,258,240 | Hugging Face |
 | BF16 projector | 902,822,144 | Hugging Face |
 
-## Portrait planner v11 preview
+## Portrait planner v12
 
 This build packages the existing E7 Portrait v2 adapter and the r2 body-part segmentation model. The latter predicts background, hair, face, eyes, mouth, skin, clothing, accessories and effects. The new scene, large-form and eye-colour options run after or alongside these models on CPU. The planner changes do not retrain the Qwen model. The scene colour and outline proposals can misclassify narrow gaps or bright highlights. The eye-colour pass cannot correct misplaced eyes.
 

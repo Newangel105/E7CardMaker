@@ -70,6 +70,19 @@ class Plan:
                 # Painted-over effects are a guess: fit them loosely so layers go to what is really there.
                 base=np.ones((558,378),'f') if self.affected is None else np.asarray(self.affected.resize((378,558)),'f')
                 self.affected=Image.fromarray((base*(1-.8*painted)).astype('f'))
+        from fit import restrict_palette
+        restrict_palette(None)  # every card starts with the whole palette (one worker may build several)
+        if os.getenv('E7_GREY')=='1':
+            # A black-and-white picture gets only black, white and grey: the colour entries put a blue band
+            # in manga-scarf's hair and pink spots on its skin.
+            from fit import achromatic,NEUTRAL
+            ch=self.character or {}
+            px=np.asarray(self.target.convert('RGB').resize((378,558),Image.Resampling.LANCZOS),'f')/255
+            R,E=ch.get('R'),ch.get('E')
+            mask=None if R is None else (R>.5)&(E<.3 if E is not None else True)
+            grey,chroma=achromatic(px,mask)
+            if grey:restrict_palette(NEUTRAL)
+            if self.isolation is not None:self.isolation.update(grey=bool(grey),character_chroma_p95=round(chroma,1))
         self.visibility=[1.,1.]
         if self.p is not None:
             self.visibility=[self.visible(11),self.visible(17)]

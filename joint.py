@@ -136,10 +136,18 @@ class Stack:
         out = np.zeros((len(L), 4), np.float64)
         fr = np.zeros(len(L), np.int32) if frozen is None else np.ascontiguousarray(frozen, np.int32)
         cur = np.ascontiguousarray(self.col, np.int32)
+        from fit import ALLOWED
+        # E7_GREY: the native solve tries the first npal entries, so the allowed ones go first (indices mapped
+        # back below); a layer keeps a barred colour only when no allowed one beats it (frozen backdrops).
+        order = np.r_[np.flatnonzero(ALLOWED), np.flatnonzero(~ALLOWED)].astype(np.int32)
+        rank = np.argsort(order).astype(np.int32)
+        pal = np.ascontiguousarray(PAL_S[order])
+        cur = np.ascontiguousarray(rank[cur], np.int32)
         _dll.solve(self.W, self.H, len(L), L.ctypes.data, MAPS.ctypes.data, OFF.ctypes.data, boxes.ctypes.data,
                    starts.ctypes.data, store.ctypes.data, np.ascontiguousarray(ref, np.float32).ctypes.data,
                    np.ascontiguousarray(wmap, np.float32).ctypes.data, A.ctypes.data, T.ctypes.data,
-                   PAL_S.ctypes.data, len(PAL_S), cur.ctypes.data, fr.ctypes.data, lo, out.ctypes.data)
+                   pal.ctypes.data, int(ALLOWED.sum()), cur.ctypes.data, fr.ctypes.data, lo, out.ctypes.data)
+        out[:, 0] = order[out[:, 0].astype(np.int32)]
         self.col = out[:, 0].astype(np.int32)
         self.p[:, 5] = out[:, 1]
         return out

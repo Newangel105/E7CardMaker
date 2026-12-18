@@ -1,6 +1,11 @@
 """Find signed-by-digest dependencies. Download only after the user chooses setup."""
 import hashlib,io,json,os,shutil,sys,time,urllib.request,urllib.error,zipfile
 from pathlib import Path
+# v12 defaults (gate passed 18 Dec, D:\EpicSevenAI\PLAN.md section 0): ONE opaque scene colour for the
+# background (E7_BG=2) and black/white/grey only for black-and-white pictures (E7_GREY=1). An explicit
+# environment value still wins, so benchmarks can run the old rules (E7_BG=1, E7_GREY=0).
+os.environ.setdefault('E7_BG','2')
+os.environ.setdefault('E7_GREY','1')
 APP=Path(__file__).parent.resolve()
 STATE=Path(os.environ.get('E7_HOME',str(Path(os.getenv('LOCALAPPDATA',Path.home()))/'E7CardStudio')))
 REV='3260a77d6f04ad2a5b227b1915b6a1d148140fad'

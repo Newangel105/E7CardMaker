@@ -61,6 +61,7 @@ def one_fit(plan,limit,quality,predictor,rng,report,variation,form_base=None):
     broad=n>=28
     painter_info=None
     painter_count=0
+    paint_mode=False
     def emit(frac,name,changed=False):
         nonlocal prev
         prev=max(prev,frac)
@@ -94,6 +95,8 @@ def one_fit(plan,limit,quality,predictor,rng,report,variation,form_base=None):
             prefix,painter_info=form_base
             ls=list(prefix)
             painter_count=locked=len(ls)
+            # E7_PAINT (paint_pipeline.py): the prefix is the whole painted card; no greedy silhouette stage
+            paint_mode=isinstance(painter_info,dict) and painter_info.get('pipeline')=='paint'
         if plan.flat:
             from outline import arcs
             ls,rim=arcs(im,seed)
@@ -121,8 +124,9 @@ def one_fit(plan,limit,quality,predictor,rng,report,variation,form_base=None):
         start_budget=len(ls)
         minimum=max(painter_count,int((.35 if painter_count else .43)*n))
         cap=max(minimum,int((.45 if painter_count else .54)*n))
+        if paint_mode:minimum=cap=painter_count
         checks=[]
-        for part,end in enumerate([max(len(ls),int(.17*n)),minimum,cap]):
+        for part,end in enumerate([len(ls)]*3 if paint_mode else [max(len(ls),int(.17*n)),minimum,cap]):
             if part==1:
                 ls.extend(face_layers)
                 if face_layers:guard=saved_mask
@@ -256,7 +260,19 @@ def construct(plan,limit,quality,predictor,progress,initial=None,seed=42):
     import os
     ordinary=1 if limit<35 else 1+q
     proposal=None
-    if os.getenv('E7_BIGFORMS')=='1' and not plan.flat and limit>=63:
+    paint=None
+    if os.getenv('E7_PAINT')=='1' and not plan.flat and limit>=40:
+        # PLAN 4b: background, big forms, face, lines as one locked prefix in every attempt (paint_pipeline.py)
+        from paint_pipeline import paint_prefix
+        progress(0,'Painting large forms, face and lines',None)
+        prefix,pmeta=paint_prefix(plan,limit)
+        if prefix:
+            paint=(prefix,pmeta)
+            if os.getenv('E7_PAINT_FREE','').isdigit():
+                # at most this many free layers over the painted prefix (the free search makes the washes)
+                limit=min(limit,len(prefix)+int(os.getenv('E7_PAINT_FREE')))
+        else:form_trials.append(dict(pmeta,locked=0))
+    if os.getenv('E7_BIGFORMS')=='1' and paint is None and not plan.flat and limit>=63:
         from form_candidates import propose
         progress(0,'Comparing large face, hair and clothing shapes',None)
         prefix,meta=propose(plan,limit)
@@ -276,7 +292,7 @@ def construct(plan,limit,quality,predictor,progress,initial=None,seed=42):
         alternative=i>=ordinary
         variant=1 if alternative else i
         layers,score,spent,snaps=one_fit(plan,limit,q,predictor,np.random.default_rng(seed+2143*variant),
-                                        event,variant,proposal if alternative else None)
+                                        event,variant,proposal if alternative else paint)
         as_card(layers)
         measured=judge.measure(layers)
         record.append(measured)
@@ -284,8 +300,8 @@ def construct(plan,limit,quality,predictor,progress,initial=None,seed=42):
             plan.layout_previews.append(('Large forms' if alternative else f'Standard {i+1}',
                                          native(layers,(378,558))))
         if spent[0].get('painter') is not None:
-            form_trials.append(dict(spent[0]['painter'],attempt=i+1,locked=spent[0]['anchored_layers'],
-                                    judge=measured['total']))
+            form_trials.append(dict({k:v for k,v in spent[0]['painter'].items() if k!='meta'},attempt=i+1,
+                                    locked=spent[0]['anchored_layers'],judge=measured['total']))
         if best is None or judge.choose(ranked,measured,alternative)[0]:
             ranked=measured
             best=(score,layers,spent,snaps,i+1)

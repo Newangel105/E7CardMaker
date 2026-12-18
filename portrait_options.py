@@ -3,7 +3,7 @@ import os
 
 OPTIONS = (
     ('scene', 'Match the scene colour',
-     'Choose one colour from the background. Look for sky between strands of hair and below the jaw. Two aligned layers can mix a closer colour.'),
+     'The background is always one colour from the scene. This also looks for sky between strands of hair and below the jaw.'),
     ('forms', 'Compare face and hair shapes',
      'Try an extra layout using larger shapes for the jaw, hair and clothing. Keep the existing layouts in the comparison. Requires 63 layers and takes longer.'),
     ('iris', 'Check eye colour',
@@ -31,5 +31,5 @@ def configure(job):
         opts=normalize({})
     for key,flag in [('scene','E7_SCENE'),('forms','E7_BIGFORMS'),('iris','E7_IRIS')]:
         os.environ[flag]='1' if opts[key] else '0'
-    os.environ['E7_BG']='2' if opts['scene'] else '1'
+    os.environ['E7_BG']='2'   # v12: the one-colour scene background is the default; 'scene' adds the extras below
     os.environ['E7_SCENE_REVIEW']='1' if opts['scene'] else '0'

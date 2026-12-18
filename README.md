@@ -1,4 +1,4 @@
-# E7 Card Studio for Windows · v11 preview
+# E7 Card Studio for Windows · v12
 
 Turn an image into editable Epic Seven profile-card shapes. All generation runs locally on CPU. The output is a draft that you can refine. Complex portraits can lose fine lines, smooth shading and small details.
 
@@ -6,11 +6,16 @@ Turn an image into editable Epic Seven profile-card shapes. All generation runs 
 
 Get the app from the [Releases page](https://github.com/Newangel105/E7CardMaker/releases): download **E7-Card-Studio-Windows-x64.zip** (about 1.2 GB, Windows 10 or 11, 64-bit), extract the whole folder and open **E7 Card Studio.exe**. `SHA256SUMS.txt` on the release page lists the checksums. The E7gear kit is not included: the app asks for it on first use (see Start below), and you import the finished `card.json` with [E7gear's card tool](https://github.com/E7gear/e7-profilecard/releases).
 
-This is a **preview**. The standard build is the tested one. The **Portrait options** (scene colour, face and hair shapes, eye colour) are experimental and off until you switch them on.
+The **Portrait options** (scene extras, face and hair shapes, eye colour) are experimental and off until you switch them on.
 
 ## Licence
 
 No open-source licence: © Newangel105, all rights reserved. You may download and run the app for your own personal use. The source is published so you can see how it works; copying, redistributing or reusing the code or the trained models needs permission. Third-party components keep their own licences, listed in [NOTICES.md](NOTICES.md) and the `licenses` folder. This is an unofficial fan project, not affiliated with Epic Seven, Smilegate, Super Creative, STOVE or E7gear.
+
+## New in v12
+
+- **One background colour from the scene.** The background is now a single solid palette colour taken from the picture (a blue sky stays blue, a black background stays black), and shapes that covered it are given back to the character.
+- **Black-and-white pictures stay black and white.** Manga pages and greyscale art use only black, white and grey, so no colour stains appear.
 
 ## Start
 
@@ -25,7 +30,7 @@ No open-source licence: © Newangel105, all rights reserved. You may download an
 
 Open **Portrait options** in the top bar. The settings are saved on this computer when you select **Save options**. Start with one change at a time and keep the seed the same to compare two runs. **Reset** followed by **Save options** restores the standard planner and seed 42. The optional passes are experimental. They apply to new portraits with 35 or more layers.
 
-- **Match the scene colour** samples a dominant family of background colours and checks openings between hair strands and below the jaw. It can use two aligned squares to mix one background colour. Shapes covering the sky can still show through. Use “keep background” in Art direction to retain the scene.
+- **Match the scene colour** adds extra checks on top of the standard one-colour background: it looks for sky in the openings between hair strands and below the jaw. Use “keep background” in Art direction to retain the scene.
 - **Compare face and hair shapes** tries a separate layout with a single jaw shape, larger fills and tapered locks. It needs at least 63 layers. The original layouts remain in the comparison. The extra pass can be skipped on flat art or when the face or hair map is uncertain. **View stages** shows a second row and the export contains `layouts.png` whenever an extra layout was tried.
 - **Check eye colour** compares the current colours with two palette fits, protects nearby features and leaves the geometry unchanged. The model can mistake brows and lashes for iris pixels.
 - **Generation seed** changes the starting arrangement of shapes. Use the same image, crop, options, quality and seed for a repeatable comparison.

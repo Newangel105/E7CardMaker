@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image
 from planes import BlockSearch
-from fit import RGB,card,alpha_tile,render,KIT
+from fit import RGB,card,alpha_tile,render,KIT,ALLOWED
 from economy import cost,contributions
 
 def uniform_candidates(ref,plan):
@@ -14,7 +14,7 @@ def uniform_candidates(ref,plan):
     for axis,side,name in ((0,-1,'bottom'),(0,0,'top'),(1,0,'left'),(1,-1,'right')):
         row=np.take(ref,side,axis=axis)
         tone=np.median(row,axis=0)
-        nearest=int(np.argmin(np.linalg.norm(RGB-tone,axis=1)))
+        nearest=int(np.argmin(np.where(ALLOWED,np.linalg.norm(RGB-tone,axis=1),np.inf)))  # E7_GREY
         if np.linalg.norm(tone-RGB[nearest])>.077:continue
         color_distance=np.linalg.norm(ref-tone,axis=-1)
         if (np.take(color_distance,side,axis=axis)<.046).mean()<.63:continue

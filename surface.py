@@ -3,7 +3,7 @@ import numpy as np
 from PIL import Image,ImageFilter
 from planes import blurred,BlockSearch
 from underpaint import blend
-from fit import alpha_tile,setup,RGB,card
+from fit import alpha_tile,setup,RGB,card,ALLOWED
 
 def paint_skin(plan,source,seed):
     if plan.p is None or min(plan.visibility)<.22:return None
@@ -74,7 +74,7 @@ def paint_skin(plan,source,seed):
     cover[r]=a>.65
     if (cover&wanted).sum()<wanted.sum()*.42:return None
     mix=blend(tone)
-    nearest=np.argmin(((RGB-tone)**2).sum(-1))
+    nearest=np.argmin(np.where(ALLOWED,((RGB-tone)**2).sum(-1),np.inf))
     if np.linalg.norm(tone-RGB[nearest])<.018:mix=[(card.PALETTE[nearest],1.)]
     layers=[dict(first,color=c,opacity=f) for c,f in mix]
     tone=RGB[card.PALETTE.index(mix[0][0])].copy()

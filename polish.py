@@ -1,6 +1,6 @@
 """Visible edge cleanup using exact native alpha masks and a joint RGB / edge objective."""
 import numpy as np
-from fit import KIT,render,alpha_tile,apply,GROUND,RGB,card
+from fit import KIT,render,alpha_tile,apply,GROUND,RGB,card,ALLOWED
 
 def fields(target,weights,skin=None):
     y,x=target.shape[:2]
@@ -74,7 +74,7 @@ def solve(layers,target,field,frozen=0):
                 num+=u;den+=z
             den=np.maximum(den,1e-6)
             opacity=np.clip(np.round(num/den,2),0.,1.)
-            gain=opacity*(2*num-opacity*den)
+            gain=np.where(ALLOWED,opacity*(2*num-opacity*den),-np.inf)  # E7_GREY narrows ALLOWED
             pick=int(gain.argmax())
             if i>0 and gain[pick]<.00012:continue
             if gain[pick]>0 and opacity[pick]>.005:

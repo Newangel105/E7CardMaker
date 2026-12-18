@@ -20,6 +20,29 @@ NAMES=list(card.SHAPES)
 RGB=np.array([list(bytes.fromhex(c[1:])) for c in card.PALETTE],np.float32)/255
 PAL=np.column_stack([RGB,(RGB*RGB).sum(axis=1)])
 GROUND=np.array([235,231,232],np.float32)/255
+# E7_GREY=1: palette entries a card may use (restrict_palette). Shared in place by every colour chooser.
+ALLOWED=np.ones(len(RGB),bool)
+NEUTRAL=np.ptp(RGB,axis=1)<.01  # #000000, #ffffff, #a0a0a0 (#fae6e1 is a warm tint: pink spots on manga)
+
+def restrict_palette(allowed=None):
+    """Limit every colour choice of this card to the allowed palette entries (None = all 26). The native
+    scorer cannot skip entries, so a barred entry gets an enormous norm: its best opacity rounds to .01
+    with a negative gain, and it is never chosen."""
+    ALLOWED[:]=True if allowed is None else np.asarray(allowed,bool)
+    PAL[:,3]=np.where(ALLOWED,(RGB*RGB).sum(axis=1),np.float32(1e20))
+
+def achromatic(px,mask=None):
+    """(bool, p95 Lab chroma) of the character's pixels: E7_GREY's test for a black-and-white picture.
+    On the 23 bench/fresh/user pictures the colour ones are >= 17 (fresh4 17.1, occluded 18.7), manga
+    0 and 6, the near-monochrome shark-hoodie 6.2: threshold 10."""
+    from character import _lab
+    p=np.asarray(px,np.float32).reshape(-1,3)
+    if mask is not None:
+        m=np.asarray(mask).ravel()
+        if m.sum()>=200:p=p[m]
+    lab=_lab(p)
+    c=float(np.percentile(np.hypot(lab[:,1],lab[:,2]),95))
+    return c<10,c
 # Kit v2026.12.17.1 adds the soft "glow" circle. Older kits keep the original 12 shapes.
 GLOW=[NAMES.index('glow')] if 'glow' in NAMES else []
 MAPS=np.zeros((len(NAMES),5,256*256),np.float32)
@@ -376,6 +399,7 @@ def infer_wash(img):
     T=((1-a)*(1-b))[:,None,None,None]
     B=RGB[None,:,None,:]*(a*(1-b))[:,None,None,None]+RGB[None,None,:,:]*b[:,None,None,None]
     errors=np.sum((B-bias)**2+(B+T-bias-t)**2,axis=-1)
+    errors=np.where(ALLOWED[None,:,None]&ALLOWED[None,None,:],errors,np.inf)
     n,i,j=np.unravel_index(np.argmin(errors),errors.shape)
     actual=T[n,0,0,0]; offset=B[n,i,j]
     if score_bases(offset[None,:],np.array([actual]))[0]<max(.15,identity+.08):return img,[]
@@ -388,7 +412,7 @@ def infer_wash(img):
 def base_color(img,alternate=False):
     px=np.asarray(img.resize((84,124),Image.Resampling.BOX),np.float32).reshape(-1,3)/255
     distances=((px[:,None,:]-RGB[None,:,:])**2).sum(axis=2)
-    prob=np.exp(-distances/.006).mean(axis=0)
+    prob=np.exp(-distances/.006).mean(axis=0)*ALLOWED
     # Favor a bright or mid-tone underpainting when darker shapes go above it.
     ranked=np.argsort(-(prob*(1+.55*RGB.mean(axis=1))))
     k=int(ranked[1 if alternate else 0])

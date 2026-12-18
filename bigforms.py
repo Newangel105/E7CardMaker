@@ -21,14 +21,19 @@ and tints tied to their fill) so the dark rims sit on the drawn contours.
     from bigforms import build_from_flat
     layers, info = build_from_flat(flat_result)          # flat_result = flatten.flatten_layers(im, P)
 
-    Built into E7 Card Studio from the local M3 painter.
+    python bigforms.py [cases ...]    -> see evaluate.py for the measured run over the 15 portraits
 """
 import math
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageFilter
 
+APP = Path('D:/Test/E7Studio')
+if str(APP) not in sys.path:
+    sys.path.insert(0, str(APP))
 from common import KIT, card, render  # noqa: E402,F401  (the kit modules as the app loads them)
 import joint  # noqa: E402
 from flatten import rgb2lab  # noqa: E402
@@ -49,14 +54,24 @@ _MIX_LAB = rgb2lab(_MIX / 255)
 # part (skin, clothing, face) covered, i.e. the bangs and the locks over face, neck and shoulders.
 BODY = ('circle', 'roundedSquare', 'balloon', 'pill', 'halfCircle', 'triangle')
 LOCKS = ('balloon', 'triangle', 'moonEdge')
-STEPS = (('hair', (HAIR,), 2, ('circle', 'balloon', 'roundedSquare', 'pill', 'halfCircle'), 5, 0, 24.),
+STEPS = (('hair', (HAIR,), 2, ('circle', 'balloon', 'roundedSquare', 'pill', 'halfCircle'), 9, 0, 24.),
          ('skin', (SKIN,), 2, BODY, 0, 0, 0.),
          ('clothing', (CLOTH,), 3, BODY + ('square',), 0, 3, 12.),
          ('face', FACESET, 1, ('balloon',), 0, 0, 0.),
-         ('front', (HAIR,), 0, (), 7, 0, 24.),
+         ('front', (HAIR,), 0, (), 9, 0, 24.),
          ('accessory', (ACC,), 3, BODY + ('square',), 0, 2, 12.))
 STRAND_DEV = math.radians(40)   # a strand points away from the crown within this angle
-MAX_LAYERS = 60          # the base's share of the 130-layer budget; the weakest shapes are pruned above it
+STRAND_ASPECT = {'balloon': 2.2, 'triangle': 1.8}
+CRESCENTS = 10           # hair strand crescents (shade and shine locks), RECIPES.md: ~13 strands per human card
+CRESCENT_KINDS = ('moonCurve', 'moonEdge', 'triangle')
+CRESCENT_DE = 10.        # a hair tone this far (Lab) from the hair base colour gets crescents
+CRESCENT_SLACK = 8.      # black/white + tint may be this much worse (Lab) than the best palette mix   # height / width of a strand at least
+FACE_ASPECT = 1.2        # face balloon width / height at most (visible width .77w <= .92 h)
+FACE_DEV = math.radians(50)   # face balloon point within this angle of straight down
+DARK_FILL = 50.          # fill luminance (0-255) below which a shape gets no outline twin
+FRONT_KEEP = 3.          # front strands lie on the face, where the eye looks first: pruned last
+FACE_HAIR_LOW = -1.5     # ... below the eye line (side hair beside the cheeks is hard to repaint)
+MAX_LAYERS = 61          # PLAN 4b (revised): background 1 + forms <= 60; the weakest shapes are pruned above it
 
 # Gain of a pixel for a shape of the current step (see module doc).
 TODO, LATER, LATER_HAIR, DONE, WRONG, SCENE, EFFECT = 1., -.25, -.4, -2.5, -.3, -3., -.15
@@ -70,17 +85,46 @@ TWIN_OPACITY = .85
 
 # --------------------------------------------------------------------------------------------- colours
 
+_ALLOWED = None   # bool mask over card.PALETTE for the current build (None = all colours)
+
+
 def colour_layers(rgb, slack=4.):
     """[(palette index, opacity)]: the nearest palette colour, or an opaque base plus a co-registered tint when
     that is clearly closer (Lab). Returns (layers, Lab error)."""
     lab = rgb2lab(np.asarray(rgb, np.float32)[None] / 255)[0]
     d1 = np.linalg.norm(PAL_LAB - lab, axis=1)
-    j = int(d1.argmin())
     d2 = np.linalg.norm(_MIX_LAB - lab, axis=-1)
+    if _ALLOWED is not None:     # E7_GREY: black, white and grey only
+        d1[~_ALLOWED] = np.inf
+        d2[~_ALLOWED] = np.inf
+        d2[:, ~_ALLOWED] = np.inf
+    j = int(d1.argmin())
     a, b, k = np.unravel_index(int(d2.argmin()), d2.shape)
     if a != b and d2[a, b, k] + slack < d1[j]:
         return [(int(a), 1.), (int(b), float(_ALPHA[k]))], float(d2[a, b, k])
     return [(j, 1.)], float(d1[j])
+
+
+WHITE = card.PALETTE.index('#ffffff')
+_TINT_K = np.flatnonzero((_ALPHA >= .3 - 1e-6) & (_ALPHA <= .45 + 1e-6))
+
+
+def crescent_colour(rgb):
+    """Colour of a hair strand crescent the human way (gallery RECIPES.md sec. 5): an opaque black or white base
+    plus a same-shape tint of the hair hue at opacity .3-.45, unless that is clearly worse than colour_layers."""
+    lab = rgb2lab(np.asarray(rgb, np.float32)[None] / 255)[0]
+    best = None
+    for a in (BLACK, WHITE):
+        d = np.linalg.norm(_MIX_LAB[a][:, _TINT_K] - lab, axis=-1)
+        if _ALLOWED is not None:
+            d[~_ALLOWED] = np.inf
+        b, k = np.unravel_index(int(d.argmin()), d.shape)
+        if b != a and (best is None or d[b, k] < best[0]):
+            best = (float(d[b, k]), [(int(a), 1.), (int(b), float(_ALPHA[_TINT_K[k]]))])
+    cols, err = colour_layers(rgb)
+    if best is None or best[0] > err + CRESCENT_SLACK:
+        return cols, err
+    return best[1], best[0]
 
 
 # --------------------------------------------------------------------------------------------- masks
@@ -138,9 +182,16 @@ def point_dir(kind, th):
 def clamp_axis(kind, p, axis):
     """Keeps a strand pointing away from the crown: its point within +-dev of the radial direction."""
     crown, dev = axis
+    if crown is None:   # the face balloon: point down within +-dev, not wider than FACE_ASPECT x its height
+        p[2] = min(p[2], p[3] + math.log(FACE_ASPECT))
+        a = (p[4] + math.pi) % (2 * math.pi) - math.pi
+        p[4] = min(max(a, -dev), dev)
+        return p
     phi = point_dir(kind, p[4])
     if phi is None:
         return p
+    # a strand is long: its height at least STRAND_ASPECT times its width
+    p[2] = min(p[2], p[3] - math.log(STRAND_ASPECT[kind]))
     r = math.atan2(p[1] - crown[1], p[0] - crown[0])
     d = (phi - r + math.pi) % (2 * math.pi) - math.pi
     if abs(d) > dev:
@@ -542,6 +593,73 @@ def head_crown(part):
     return np.array([part.shape[1] / 2, part.shape[0] / 4])
 
 
+def front_crown(part, p):
+    """Where the bangs radiate from, given the face balloon p: a quarter of the way from the top of the head
+    (the farthest hair along the face axis, near the axis) down to the face centre."""
+    tipd = np.array([-math.sin(p[4]), math.cos(p[4])])
+    c = np.array(p[:2])
+    ys, xs = np.nonzero(part == HAIR)
+    if len(ys) == 0:
+        return c - tipd * .45 * math.exp(p[3])
+    v = np.stack([xs + .5 - c[0], ys + .5 - c[1]], 1)
+    up = -(v @ tipd)
+    perp = np.abs(v @ np.array([-tipd[1], tipd[0]]))
+    near = perp < .25 * math.exp(p[2])
+    top = float(up[near].max()) if near.any() else .45 * math.exp(p[3])
+    return c - tipd * .75 * max(top, .3 * math.exp(p[3]))
+
+
+def hair_crescents(sc, recs, later, W, H, nmax=None):
+    """Hair strand crescents over the hair masses and front locks: each hair tone clearly darker or lighter
+    than the base gets thin crescents (moonCurve / moonEdge / triangle) in black or white + a tint of its hue."""
+    nmax = CRESCENTS if nmax is None else nmax
+    entry = dict(step='strands', areas=[])
+    hair = sc.part == HAIR
+    if hair.sum() < 50 or nmax <= 0:
+        return entry
+    cnt = np.bincount(sc.tone[hair], minlength=len(sc.pal))
+    base = int(cnt.argmax())
+    tones = []
+    for t in np.argsort(-cnt):
+        if cnt[t] < 20:
+            break
+        if np.linalg.norm(sc.lab[t] - sc.lab[base]) < CRESCENT_DE or any(
+                np.linalg.norm(sc.lab[t] - sc.lab[u]) < 8 for u, _ in tones):
+            continue
+        members = [int(u) for u in np.flatnonzero(cnt >= 1) if np.linalg.norm(sc.lab[u] - sc.lab[t]) < 8]
+        tones.append((int(t), members))
+        if len(tones) == 2:
+            break
+    per = [nmax - nmax // 2, nmax // 2] if len(tones) == 2 else [nmax]
+    for (t, members), quota in zip(tones, per):
+        cols, err = crescent_colour(sc.colour([t], hair))
+        area = dict(colour=[card.PALETTE[c] for c, _ in cols], lab_err=round(err, 1), shapes=[])
+        skip = np.zeros(hair.shape, bool)
+        placed = tries = 0
+        while placed < quota and tries < quota + 4:
+            tries += 1
+            g, _ = sc.gain((HAIR,), later, sec_tone=(t, members), restrict=hair)
+            todo = (g == TODO) & np.isin(sc.tone, members) & ~skip
+            left = int(todo.sum())
+            if left < 8:
+                break
+            m = main_piece(todo)
+            if m.sum() < 5:
+                break
+            r = best_shape(g, m, CRESCENT_KINDS, whole=todo, top=3)
+            if r is None or r[0] < max(6., .02 * left):
+                skip |= m
+                continue
+            S, kind, p = r
+            placed += 1
+            sc.paint(coverage(kind, p, W, H), HAIR, t)
+            recs.append(dict(step='strands', kind=kind, p=p, cols=cols, twin=False, secondary=True, gain=float(S)))
+            area['shapes'].append(dict(kind=kind, gain=round(float(S), 1), left=left))
+        if area['shapes']:
+            entry['areas'].append(area)
+    return entry
+
+
 def assemble(recs, W, H, d, line):
     """Layers and ties from shape records, per step: outline twins of the base shapes, their fills (+tints),
     then the secondary colour areas. Twins drawn before all fills show only on the outer edge of the union."""
@@ -575,7 +693,7 @@ def count_layers(recs):
 
 
 def build_from_flat(fl, orig=None, W=126, H=186, line=LINE, refine_steps=120, refine_size=(189, 279),
-                    max_layers=MAX_LAYERS, refine_to='flat', seed=7, notify=None):
+                    max_layers=MAX_LAYERS, refine_to='flat', seed=7, notify=None, allowed=None, face_cover=None):
     """Big-form layers from flatten.flatten_layers' result. Returns (layers, info).
 
     orig: the original picture (PIL, same framing). When given, colours are taken from it (median over each
@@ -583,8 +701,9 @@ def build_from_flat(fl, orig=None, W=126, H=186, line=LINE, refine_steps=120, re
     picture (refine_to='flat', crisp edges and drawn lines) or the original (refine_to='orig').
     info: build log per step, ties (for refine and for locking in the app), tags (step of every layer), timings."""
     t0 = time.perf_counter()
-    global _RNG
+    global _RNG, _ALLOWED
     _RNG = np.random.default_rng(seed)   # reproducible: the same picture always gives the same base
+    _ALLOWED = None if allowed is None or np.all(allowed) else np.asarray(allowed, bool)
     sc = Scene(fl, W, H, orig)
     d = line * W / 378           # rim width in work px
     recs, log = [], []
@@ -617,49 +736,60 @@ def build_from_flat(fl, orig=None, W=126, H=186, line=LINE, refine_steps=120, re
             continue
         mats = materials(sc, T, Q0)
         tone = mats[0][1]
-        cols, err = colour_layers(sc.colour([tone], T & (sc.part == Q0) if (T & (sc.part == Q0)).any() else T))
+        rgb = sc.colour([tone], T & (sc.part == Q0) if (T & (sc.part == Q0)).any() else T)
+        cols, err = colour_layers(rgb)
+        # a black outline does not show around a near-black fill: no twin, one layer saved per shape
+        twin = float(np.dot(rgb, (.299, .587, .114))) > DARK_FILL
         entry = dict(step=name, target_px=int(T.sum()), colour=[card.PALETTE[c] for c, _ in cols],
                      lab_err=round(err, 1), shapes=[], areas=[])
+        if name == 'face' and face_cover is not None:
+            # face_build draws the face: take its coverage, so the front hair repaints what it hides
+            sc.paint(np.asarray(face_cover, np.float32), FACE, tone)
+            entry['external'] = int(np.asarray(face_cover).sum())
+            log.append(entry)
+            continue
         if name == 'front':     # strand tips where hair lies over face, skin or clothing
             free = (sc.part == HAIR) & dilate(np.isin(sc.part, FACESET + (SKIN, CLOTH)), 1)
         else:                   # tips of the outer silhouette
             free = (sc.part == HAIR) & dilate(np.isin(sc.part, (BG, FX, SKIN, CLOTH)), 1)
-        for k in range(nmass + nstrand):
-            strand = k >= nmass
+        skip = np.zeros((H, W), bool)   # pieces no strand could take
+        placed, tries = 0, 0
+        while placed < nmass + nstrand and tries < nmass + nstrand + 4:
+            tries += 1
+            strand = placed >= nmass
             g, same = sc.gain(Q, later, hair_later=FACE_HAIR if name == 'face' else None)
             if name == 'face':
                 g = g.copy()
+                g[(sc.part == HAIR) & below_eyes(sc.part) & (g < 0)] = FACE_HAIR_LOW
                 g[jaw_in & (g > 0)] += JAW_IN
                 g[jaw_out] += JAW_OUT
             todo = same & ~sc.correct()
             left = int(todo.sum())
-            if left < 12:
+            if left < 12 or (todo & ~skip).sum() < 6:
                 break
-            m = main_piece(todo)
+            m = main_piece(todo & ~skip)
             if m.sum() < 6:
                 break
             if name == 'face':
-                r = best_shape(g, m, (), extra=face_inits(same), short=16, long=70, top=3, keep=6, jitter=8)
+                r = best_shape(g, m, (), extra=face_inits(same), short=16, long=70, top=3, keep=6, jitter=8,
+                               axis=(None, FACE_DEV))
             elif strand:
-                ext = strand_inits(m, crown, free)
-                r = best_shape(g, m, () if ext else ('balloon', 'triangle'), extra=ext, top=3, axis=(crown, STRAND_DEV))
+                r = best_shape(g, m, LOCKS, extra=strand_inits(m, crown, free), top=3, axis=(crown, STRAND_DEV))
             else:
                 r = best_shape(g, m, kinds, whole=todo)
             if r is None:
                 break
             S, kind, p = r
             if name != 'face' and S < max(10., (.025 if strand else .05) * left):
-                if strand or k + 1 >= nmass:
-                    break
+                skip |= m       # this piece is not worth a shape; try the next one
                 continue
+            placed += 1
             sc.paint(coverage(kind, p, W, H), Q0 if name != 'face' else FACE, tone)
-            recs.append(dict(step=name, kind=kind, p=p, cols=cols, twin=True, secondary=False,
+            recs.append(dict(step=name, kind=kind, p=p, cols=cols, twin=twin or name == 'face', secondary=False,
                              gain=np.inf if name == 'face' else float(S)))
             entry['shapes'].append(dict(kind=kind, gain=round(float(S), 1), left=left, strand=strand))
             if name == 'face':
-                # the top of the skull: hair strands radiate from here
-                tipd = np.array([-math.sin(p[4]), math.cos(p[4])])
-                crown = np.array(p[:2]) - tipd * .45 * math.exp(p[3])
+                crown = front_crown(sc.part, p)
         # secondary colour areas over the base colour
         for st, members in secondary_tones(sc, T, Q0, mats, nsec, min_de):
             c2, e2 = colour_layers(sc.colour([st], T & (sc.part == Q0)))
@@ -683,12 +813,14 @@ def build_from_flat(fl, orig=None, W=126, H=186, line=LINE, refine_steps=120, re
             if area['shapes']:
                 entry['areas'].append(area)
         log.append(entry)
+        if name == 'front':
+            log.append(hair_crescents(sc, recs, later, W, H))
         if notify:
             notify(name, count_layers(recs))
     # the weakest shapes go when the base is over its layer budget
     pruned = []
     while count_layers(recs) > max_layers:
-        j = min(range(len(recs)), key=lambda i: recs[i]['gain'])
+        j = min(range(len(recs)), key=lambda i: recs[i]['gain'] * (FRONT_KEEP if recs[i]['step'] in ('front', 'strands') else 1.))
         if not np.isfinite(recs[j]['gain']):
             break
         pruned.append(dict(step=recs[j]['step'], kind=recs[j]['kind'], gain=round(recs[j]['gain'], 1)))
@@ -702,10 +834,49 @@ def build_from_flat(fl, orig=None, W=126, H=186, line=LINE, refine_steps=120, re
         target = (orig.convert('RGB') if hasattr(orig, 'convert') else Image.fromarray(np.asarray(orig, np.uint8))) \
             if orig is not None and (refine_to == 'orig' or fl.get('image') is None) else Image.fromarray(np.asarray(fl['image'], np.uint8))
         wmap = refine_weights(fl, *refine_size)
-        layers, loss = refine(layers, ties, target, steps=refine_steps, W=refine_size[0], H=refine_size[1], weights=wmap)
+        # the face keeps the jaw/chin of its edge-aware fit (the picture's shading and lines pull it off)
+        fixed = {i for i, t in enumerate(tags) if t.startswith('face:')}
+        layers, loss = refine(layers, ties, target, steps=refine_steps, W=refine_size[0], H=refine_size[1], weights=wmap,
+                              fixed=fixed)
         info.update(refine_s=round(time.perf_counter() - t1, 2), refine_loss=round(float(loss), 5))
     info['total_s'] = round(time.perf_counter() - t0, 2)
     return layers, info
+
+
+_META_PART = {'hair': 'hair', 'front': 'hair', 'strands': 'hair', 'skin': 'skin', 'clothing': 'clothing', 'face': 'face',
+              'accessory': 'accessory', 'background': 'background'}
+
+
+def build_forms(ctx, budget=60, face=True, refine_steps=120):
+    """PLAN 4b module contract: big forms from paint_ctx.build_ctx(plan) -> (layers, meta).
+
+    layers: card.json dicts in draw order WITHOUT the background (ctx['background'] is drawn first): back hair
+    masses, skin (neck, arms), clothing, the face outline+fill (face=True), front hair, accessories.
+    meta per layer: {part, role (outline|fill|tint), lock: True, group (painter step), front (bool: drawn
+    over the face; the pipeline inserts face_build's face outline+fill before these)}.
+    budget: at most this many layers, not counting the face when face=False (face_build draws it)."""
+    fl = ctx['flat']
+    if fl is None:
+        from flatten import flatten_layers
+        fl = flatten_layers(ctx['ref'], P=ctx['P'], border_scene=True, scene=ctx.get('scene'))
+    cover = None
+    if not face and ctx.get('face_layers'):
+        # coverage of face_build's face outline/fill at the work size (126 x 186)
+        black = [dict(l, color='#000000', opacity=1.) for l in ctx['face_layers']]
+        ground = np.asarray(render.render([], KIT / 'shapes', (126, 186)), np.float32)[..., :3].mean(-1)
+        cover = 1 - np.asarray(render.render(black, KIT / 'shapes', (126, 186)), np.float32)[..., :3].mean(-1) / ground > .5
+    layers, info = build_from_flat(fl, ctx['ref'], max_layers=budget + 1 + (0 if face or cover is not None else 3),
+                                   refine_steps=refine_steps, allowed=ctx.get('allowed'), face_cover=cover)
+    out, meta = [], []
+    for l, t in zip(layers, info['tags']):
+        bits = t.split(':')
+        if bits[0] == 'background' or (bits[0] == 'face' and not face):
+            continue
+        role = 'tint' if bits[-1] == 'tint' else 'outline' if bits[1] == 'outline' else 'fill'
+        out.append(l)
+        meta.append(dict(part=_META_PART[bits[0]], role=role, lock=True, group=bits[0],
+                         front=bits[0] in ('front', 'strands', 'accessory')))
+    return out, meta
 
 
 # --------------------------------------------------------------------------------------------- refine
@@ -724,20 +895,21 @@ def refine_weights(fl, W, H):
     return w
 
 
-def refine(layers, ties, ref, steps=120, W=189, H=279, lr=(.5, .5, .015, .015, .015), weights=None, notify=None):
+def refine(layers, ties, ref, steps=120, W=189, H=279, lr=(.5, .5, .015, .015, .015), weights=None, notify=None,
+           fixed=()):
     """Joint refinement of the big forms against a picture, with the kit's exact renderer (joint.c).
 
     Opacity and colours stay as built. Outline twins and tints stay tied to their fill: same centre and
     angle, the twin a fixed number of pixels larger. So every gradient that touches a twin moves its fill,
     and the dark rim is pulled onto the drawn contour (the jaw, the chin) instead of fading.
     ties[i] = (parent index or -1, 'self' | 'twin' | 'tint', line width in card pixels). Layer 0 (the
-    background) stays fixed."""
+    background) and the layers in `fixed` stay where they are."""
     s = joint.Stack(layers, W, H)
     n = len(layers)
     target = np.ascontiguousarray(np.asarray(ref.convert('RGB').resize((W, H), Image.Resampling.LANCZOS), np.float32) / 255)
     target = joint.to_space(target)
     wmap = np.ones((H, W), np.float32) if weights is None else np.ascontiguousarray(weights, np.float32)
-    free = np.array([t[1] == 'self' and i > 0 for i, t in enumerate(ties)])
+    free = np.array([t[1] == 'self' and i > 0 and i not in fixed for i, t in enumerate(ties)])
     m = np.zeros((n, 5)); v = np.zeros((n, 5))
     rate = np.array(lr) * np.array([W / 189, W / 189, 1, 1, 1])
     scale = W / 378
@@ -789,3 +961,8 @@ def refine(layers, ties, ref, steps=120, W=189, H=279, lr=(.5, .5, .015, .015, .
     for o, l in zip(out, layers):  # colours and opacities exactly as built
         o['color'], o['opacity'] = l['color'], l['opacity']
     return out, best[0]
+
+
+if __name__ == '__main__':
+    import evaluate
+    evaluate.main()

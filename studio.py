@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QMainWindow,QCheckBox,QLineEdit,QFileDialog,QMessa
 class Window(QMainWindow):
     def __init__(self,setup):
         super().__init__()
-        self.setWindowTitle('E7 Card Studio   ·   Portrait planner v11 preview');self.setWindowIcon(QIcon(mark(64)))
+        self.setWindowTitle('E7 Card Studio   ·   Portrait planner v12');self.setWindowIcon(QIcon(mark(64)))
         self.resize(1240,828);self.setMinimumSize(984,690)
         self.setup=setup;self.source=None;self.result=None;self.process=None;self.initial=None
         self.model=DEFAULT;self.model_name='E7 Portrait v2';self.qwen=base_dir() is not None
@@ -33,7 +33,7 @@ class Window(QMainWindow):
         header=box(head,0,12,True);header.setContentsMargins(23,0,24,0)
         logo=QLabel();logo.setPixmap(mark(35));header.addWidget(logo)
         header.addWidget(label('E7 Card Studio','brand'))
-        header.addSpacing(8);self.badge=label('●  v11 preview','badge');self.badge.setFixedHeight(27);header.addWidget(self.badge)
+        header.addSpacing(8);self.badge=label('●  v12','badge');self.badge.setFixedHeight(27);header.addWidget(self.badge)
         header.addStretch()
         self.portraitButton=button('Portrait options',self.portrait_options)
         self.refresh_options()

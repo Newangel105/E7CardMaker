@@ -10,6 +10,7 @@ painted with the surrounding character colors. Background and effect areas are w
 new layers go to the face, hair, skin and body. Shapes under the fire, placed earlier, usually already
 form the body."""
 import math
+import os
 import numpy as np
 from PIL import Image
 from common import KIT, render
@@ -57,18 +58,29 @@ def _at(a, w, h):
     return np.asarray(Image.fromarray(np.float32(a)).resize((w, h), Image.Resampling.BILINEAR), np.float32)
 
 
-def classify(layers, R, painted):
-    """'character', 'background', 'effects' or 'hidden' for each layer."""
+HIDE = .15  # E7_BG=2: a layer that covers this share of the background hides the one-colour backdrop
+
+
+def classify(layers, R, painted, hiders=False):
+    """'character', 'background', 'effects' or 'hidden' for each layer. hiders=True (E7_BG=2) also calls a
+    mostly-character layer 'hider' when its visible area covers HIDE of the background at opacity >= .5:
+    the silhouette stage's frame-size squares (shark-hoodie: a black square over 42 % of the background)
+    sit on top of the backdrop, so the background was repainted with further layers instead of showing
+    the one scene colour."""
     bg = _at(R, W, H) < .5
     fx = (_at(painted, W, H) > .3) & ~bg if painted is not None else np.zeros((H, W), bool)
+    nbg = max(float(bg.sum()), 1.)
     kinds = []
-    for v in visibility(layers):
+    for l, v in zip(layers, visibility(layers)):
         s = float(v.sum())
         if s < 2:  # under two pixels of visible area at 189 x 279
             kinds.append('hidden')
             continue
         b, f = float(v[bg].sum()) / s, float(v[fx].sum()) / s
-        kinds.append('background' if b >= SHARE else 'effects' if f >= SHARE else 'character')
+        kind = 'background' if b >= SHARE else 'effects' if f >= SHARE else 'character'
+        if hiders and kind == 'character' and l['opacity'] >= .5 and float(v[bg].sum()) >= HIDE * nbg and bg.mean() > .02:
+            kind = 'hider'
+        kinds.append(kind)
     return kinds
 
 
@@ -91,7 +103,8 @@ def reallocate(layers, plan, limit, quality, rng, predictor=None, notify=None, a
         return layers, None
     R = a['R'] if a['R'] is not None else np.ones_like(a['E'])
     painted = a['painted'] if a['painted'] is not None and float(a['painted'].mean()) > .002 else None
-    kinds = classify(layers, R, painted)
+    one = os.environ.get('E7_BG') == '2' and a['R'] is not None
+    kinds = classify(layers, R, painted, hiders=one)
     # A painter mass may consist of an outline, solid and tint. Never prune or
     # move one independently. Only its original scene squares are replaceable.
     if not 0 <= anchor_bg <= anchors <= len(layers):
@@ -102,6 +115,8 @@ def reallocate(layers, plan, limit, quality, rng, predictor=None, notify=None, a
     else:
         anchor_bg = 0
     log = dict(background=kinds.count('background'), effects=kinds.count('effects'), hidden=kinds.count('hidden'))
+    if one:
+        log['hiders'] = kinds.count('hider')
     if not drop:
         return layers, dict(log, dropped=0)
     from scene_planes import base_layers
@@ -119,6 +134,10 @@ def reallocate(layers, plan, limit, quality, rng, predictor=None, notify=None, a
         p = _at(painted, width, h) if painted is not None else 0
         # Background stays flat and costs little; painted-over effects are a guess. New layers go to the character.
         outside = .3
+        if one:
+            # E7_BG=2: the backdrop already shows the scene colour, so any layer reaching into the
+            # background is an error there; a cheap background let regrown layers spill and repaint it.
+            outside = 1.
         if a.get('uniform_scene'):
             # Sky behind loose strands and between the chin and collar must
             # match the rest of the sky. A cheap background leaves white wedges.
@@ -130,6 +149,11 @@ def reallocate(layers, plan, limit, quality, rng, predictor=None, notify=None, a
     if a.get('uniform_scene'):
         from scene_planes import coverage
         log.update(scene_before=coverage(layers,a),scene_after=coverage(refined,a),scene_layers=len(base))
+    if one:
+        # Layers still spent on the background after regrowing (the user wants them on the character).
+        after = classify(refined, R, painted, hiders=True)[len(base):]
+        log['background_after'] = after.count('background')
+        log['hiders_after'] = after.count('hider')
     if anchors:
         log['locked_after'] = frozen
     log.update(dropped=len(drop), backdrop=bool(base), kept=len(start) - len(base), regrown=len(refined) - len(start),

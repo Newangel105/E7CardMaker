@@ -2,7 +2,7 @@
 import math
 import numpy as np
 from PIL import Image,ImageFilter
-from fit import Search,alpha_tile,apply,layer_dict,RGB,card,GROUND,GEOM,setup,MAPS
+from fit import Search,alpha_tile,apply,layer_dict,RGB,card,GROUND,GEOM,setup,MAPS,ALLOWED
 from underpaint import blend
 from common import native
 
@@ -127,13 +127,13 @@ def palette(im,flat):
     return colors,cluster
 
 def paint(layer,color,flat=False):
-    k=np.argmin(((RGB-color)**2).sum(1))
+    k=np.argmin(np.where(ALLOWED,((RGB-color)**2).sum(1),np.inf))  # E7_GREY narrows ALLOWED
     if np.linalg.norm(color-RGB[k])<(.069 if flat else .042):return [dict(layer,color=card.PALETTE[k],opacity=1.)]
     paints=blend(color)
     if len(paints)>2:
         first=RGB[:,None];span=RGB[None]-first
         fraction=np.round(np.clip(((color-first)*span).sum(-1)/((span*span).sum(-1)+1e-8),0.,1.),2)
-        err=((first+span*fraction[...,None]-color)**2).sum(-1)
+        err=np.where(ALLOWED[:,None]&ALLOWED[None,:],((first+span*fraction[...,None]-color)**2).sum(-1),np.inf)
         i,j=np.unravel_index(err.argmin(),err.shape)
         if err[i,j]<.0035:paints=[(card.PALETTE[i],1.),(card.PALETTE[j],float(fraction[i,j]))]
     return [dict(layer,color=c,opacity=f) for c,f in paints if f>.005]

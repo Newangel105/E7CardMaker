@@ -10,7 +10,7 @@ dest.mkdir(exist_ok=True,parents=True)
 model=src/'models'/'E7-Portrait-Qwen4-v2.gguf'
 assert model.is_file()
 args=[sys.executable,'-m','PyInstaller','--onedir','--windowed','--noupx','--log-level','WARN','--name','E7 Card Studio','--icon',str(src/'app.ico'),
-      '--specpath',str(dest),'--workpath',str(dest/'obj'),'--distpath',str(src/os.getenv('E7_DIST','Studio-v11')),
+      '--specpath',str(dest),'--workpath',str(dest/'obj'),'--distpath',str(src/os.getenv('E7_DIST','Studio-v12')),
       '--exclude-module','tkinter','--exclude-module','PySide6.QtWebEngineCore',
       '--exclude-module','PySide6.QtQml','--exclude-module','PySide6.QtQuick','--exclude-module','matplotlib',
       '--exclude-module','PySide6.QtOpenGLWidgets','--hidden-import','decimal','--hidden-import','csv','--hidden-import','argparse',
@@ -34,7 +34,7 @@ for name in ['llama.dll','mtmd.dll','ggml.dll','ggml-base.dll','ggml-cpu-haswell
     args+=['--add-data',str(file)+';runtime']
 args.append(str(src/'launch.py'))
 subprocess.run(args,check=True)
-d=src/os.getenv('E7_DIST','Studio-v11')/'E7 Card Studio'
+d=src/os.getenv('E7_DIST','Studio-v12')/'E7 Card Studio'
 shutil.copyfile(src/'quality-rules.json',d/'quality-rules.json')
 shutil.copyfile(ll/'LICENSE',d/'llama-license.txt')
 assert (d/'E7 Card Studio.exe').exists()

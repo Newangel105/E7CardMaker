@@ -25,7 +25,7 @@ def _fit(plan, P, painter):
 
 # Index in the Studio part map. Eyes and mouth are painted *over* the face later.
 _PART = {'background': 0, 'hair': 1, 'face': 2, 'skin': 5, 'clothing': 6,
-         'front': 1, 'accessory': 7}
+         'front': 1, 'strands': 1, 'accessory': 7}
 
 
 def _groups(layers, info):

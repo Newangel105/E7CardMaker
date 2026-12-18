@@ -16,6 +16,8 @@ def blend(color):
     # mixes can leave a bright colored rim in the antialiased boundary.
     cost+=.003*((RGB[:,None,None]-color)**2).sum(-1)
     cost+=.001*((positions[:,:,None]-color)**2).sum(-1)
+    from fit import ALLOWED  # E7_GREY narrows it
+    cost=np.where(ALLOWED[:,None,None]&ALLOWED[None,:,None]&ALLOWED[None,None,:],cost,np.inf)
     i,j,k=np.unravel_index(cost.argmin(),cost.shape)
     result=[]
     for ix,a in [(i,1.),(j,f[i,j]),(k,g[i,j,k])]:

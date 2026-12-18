@@ -151,6 +151,47 @@ def backdrop_mix(scene, palette, lab=False):
     return best[1]
 
 
+def scene_backdrop(scene, palette):
+    """E7_BG=2 backdrop: ([(palette colour, 1.)], shown colour, note): ONE palette colour at full opacity
+    (the user's rule, PLAN.md 17 Dec, and the module contract of 18 Dec: background = 1 opaque layer).
+    The colour keeps the scene's family: a coloured scene keeps its hue (within 30 degrees, at least half
+    its chroma: a blue sky stays blue, purple stays purple, grey never replaces a colour; a dark colour,
+    L* < 40, may also go black), a grey or white scene takes a neutral (black, white, grey, the off-white
+    #fae6e1), a dark scene (L* < 25) a dark entry. Nearest within the family by Lab distance with the
+    hue difference weighted twice. A pale tint the palette cannot show (chroma < 30 and every same-hue
+    entry more than 1.5 times as far as the nearest neutral: fresh1's pale green against dark or neon
+    greens) takes the neutral. The old translucent
+    mixes over the light canvas made black backdrops dark grey (pikachu .75) and white pages pink."""
+    pal = np.asarray(palette, np.float64)
+    S = _lab(np.asarray(scene, np.float64))
+    C_s, h_s = float(np.hypot(S[1], S[2])), float(np.degrees(np.arctan2(S[2], S[1])) % 360)
+    fam = 'dark' if S[0] < 25 else 'neutral' if C_s < 8 else 'colour'
+    lab = _lab(pal)
+    C = np.hypot(lab[:, 1], lab[:, 2])
+    turn = np.abs((np.degrees(np.arctan2(lab[:, 2], lab[:, 1])) % 360 - h_s + 180) % 360 - 180)
+    # Lab distance with the hue difference counted twice: rukia's dusty pink took peach by plain distance.
+    dH = 2 * np.sqrt(C * C_s) * np.sin(np.radians(turn) / 2)
+    d = np.sqrt((lab[:, 0] - S[0]) ** 2 + (C - C_s) ** 2 + (2 * dH) ** 2)
+    neutral = C < (max(8., C_s + 3) if fam == 'neutral' else 8.)
+    if fam == 'colour':
+        ok = (C >= max(6., .5 * C_s)) & (turn <= 30)
+        if S[0] < 40:
+            ok |= lab[:, 0] < 5  # dark stays dark
+    elif fam == 'neutral':
+        ok = neutral
+    else:
+        ok = (lab[:, 0] <= max(45., S[0] + 20)) & ((C < 6) | (turn <= 45) | (C_s < 10))
+    if not ok.any():
+        ok = np.ones(len(pal), bool)
+    k = int(np.argmin(np.where(ok, d, np.inf)))
+    if fam == 'colour' and C_s < 30:
+        j = int(np.argmin(np.where(neutral, d, np.inf)))
+        if d[k] > 1.5 * d[j]:
+            k = j
+    note = '%s #%02x%02x%02x dE %.1f' % ((fam,) + tuple(int(round(v * 255)) for v in pal[k]) + (d[k],))
+    return [(pal[k], 1.)], pal[k], note
+
+
 _XYZ = np.array([[.4124, .3576, .1805], [.2126, .7152, .0722], [.0193, .1192, .9505]])
 _D65 = np.array([.9505, 1., 1.089])
 
@@ -363,12 +404,24 @@ def analyse(im, center, keep_background=False, keep_effects=False, palette=None,
     ring = np.median(px[edge], 0) if edge.sum() > 20 else body.reshape(-1, 3).mean(0)
     if palette is None:
         from fit import RGB as palette
-    layer_color, opacity, bg = pick_background(scene, ring, np.asarray(palette, np.float32), lab=v2)
+    pair = None
+    if v2:
+        # The scene colour itself, full opacity when the palette has it (scene_backdrop). The outline
+        # separation below turned pikachu's black backdrop dark grey and manga-scarf's white page pink.
+        mix, bg, info['backdrop'] = scene_backdrop(scene, np.asarray(palette, np.float32))
+        layer_color, opacity = mix[0] if mix else (GROUND, 0.)
+        if len(mix) > 1:
+            pair = [(np.asarray(c, np.float32), o) for c, o in mix]
+            info['background_mix'] = [['#%02x%02x%02x' % tuple(int(round(v * 255)) for v in c), o] for c, o in mix]
+    else:
+        layer_color, opacity, bg = pick_background(scene, ring, np.asarray(palette, np.float32))
     info.update(background='#%02x%02x%02x' % tuple(int(round(c * 255)) for c in layer_color), background_opacity=round(float(opacity), 2),
                 character_pct=round(float(R.mean() * 100), 2), effects_pct=round(float((E * M).mean() * 100), 2))
     out = dict(info=info, M=M, E=E, R=R, bg=bg, bg_layer=(layer_color, opacity), color=color, painted=E * R, P=P)
     if v2:
         out['scene'] = scene  # the scene colour before the palette mix (flatten's scene option takes it)
+        if pair:
+            out['scene_layers'] = pair  # an opaque base plus a tint: scene_planes.base_layers draws both
     return out
 
 
